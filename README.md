@@ -30,6 +30,17 @@ Pedestrians are hit at busy crossings, and nobody has data on how often drivers 
 
 The originals are desktop Python with OpenCV. This version is rewritten in JavaScript so anyone can try it from a link.
 
+## How it fits together
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/architecture-dark.svg">
+  <img src="docs/architecture/architecture-light.svg" alt="Architecture diagram of Smart Crosswalk Monitor: video frames go to the bundled MediaPipe object detector and to background subtraction; app.js tracks people and vehicles, applies the yield rules inside the drawn crosswalk, logs evidence with an optional Tesseract.js plate reading, and exports a CSV report, all in the browser." width="640">
+</picture>
+
+Each video frame goes through MediaPipe's object detector and a background-subtraction check. `app.js` tracks every person and vehicle, applies the yield rules inside the crosswalk you drew, and logs evidence for each event. Everything runs in the browser, so no video leaves the device.
+Every box is linked to the code it describes in the [interactive version](https://frank-ncube-portfolio.vercel.app/architecture/smart-crosswalk-monitor.html).
+The diagram was made with [Archify](https://github.com/tt-a1i/archify) from `docs/architecture/architecture.archify.json`, checked against commit `1529f24`.
+
 ## Tips for your own footage
 - A fixed camera works best. Draw the crosswalk to cover the painted stripes.
 - Plates are only readable when the car is close and the video is sharp; you can always type the plate in.
