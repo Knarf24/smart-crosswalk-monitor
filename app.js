@@ -2,6 +2,7 @@
 // Detects pedestrians and vehicles in traffic video, tracks them, and flags
 // vehicles that enter a marked crosswalk while a pedestrian is on it.
 import { FilesetResolver, ObjectDetector } from "./vendor/mediapipe/vision_bundle.mjs";
+import { cx, cy, lerp, iou, nms, grow, markPeds, stepVehicles, finalOutcome } from "./rules.mjs";
 
 const $ = (id) => document.getElementById(id);
 const abs = (p) => new URL(p, import.meta.url).href;
@@ -20,8 +21,6 @@ const NEVER_VEHICLE = new Set(["person", "bicycle", "traffic light", "stop sign"
 const MAX_W = 960;            // analysis resolution cap
 const TRACK_TTL = 1.2;        // seconds a lost track is kept
 const CONFIRM_HITS = 3;       // detections before a track counts
-const WAIT_TO_YIELD = 0.8;    // seconds stopped near the crossing that count as yielding
-const DECIDE_WINDOW = 0.6;    // seconds after entering the crossing to decide the outcome
 
 // ---------- elements ----------
 const video = $("video"), view = $("view"), ctx = view.getContext("2d");
@@ -282,25 +281,6 @@ function classify(dets) {
   return { peds: nms(peds), vehs: nms(vehs) };
 }
 
-function nms(list) {
-  list.sort((a, b) => b.score - a.score);
-  const keep = [];
-  for (const b of list) if (!keep.some((k) => iou(k, b) > 0.45 || containment(b, k) > 0.8)) keep.push(b);
-  return keep;
-}
-
-function iou(a, b) {
-  const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
-  const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
-  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
-  return inter / (a.w * a.h + b.w * b.h - inter || 1);
-}
-function containment(a, b) { // share of a inside b
-  const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
-  const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
-  return (Math.max(0, x2 - x1) * Math.max(0, y2 - y1)) / (a.w * a.h || 1);
-}
-
 // ---------- tracking ----------
 function updateTracks(kind, dets, t) {
   const live = tracks.filter((k) => k.kind === kind);
@@ -350,56 +330,14 @@ function updateTracks(kind, dets, t) {
   });
 }
 
-const cx = (b) => b.x + b.w / 2;
-const cy = (b) => b.y + b.h / 2;
-const lerp = (a, b, k) => a + (b - a) * k;
-
 // ---------- crosswalk rules ----------
 function applyRules(t, dt) {
   const W = raw.width, H = raw.height, diag = Math.hypot(W, H);
   const poly = zone.map(([x, y]) => [x * W, y * H]);
 
-  const pedsOn = [];
-  for (const p of tracks) {
-    if (p.kind !== "ped" || !p.id) continue;
-    const fresh = t - p.last < 0.5;
-    const inZ = fresh && pointInPoly(cx(p.box), p.box.y + p.box.h * 0.92, poly);
-    if (inZ && !p.inZone) p.zoneEnterT = t;
-    if (!inZ) p.zoneEnterT = null;
-    p.inZone = inZ;
-    if (inZ && !p.everInZone) { p.everInZone = true; counts.cross++; }
-    if (inZ) pedsOn.push(p);
-  }
-
-  for (const v of tracks) {
-    if (v.kind !== "veh" || !v.id) continue;
-    const fresh = t - v.last < 0.5;
-    // movement: displacement over ~0.5 s, backed up by background subtraction
-    const past = v.hist.find((h) => t - h.t <= 0.6) || v.hist[0];
-    const span = Math.max(0.15, t - past.t);
-    const speed = Math.hypot(cx(v.box) - past.x, cy(v.box) - past.y) / diag / span; // diagonals per second
-    v.motion = motionIn(v.box);
-    v.moving = speed > 0.025 || (v.motion > 0.3 && speed > 0.01);
-
-    const frac = fractionInPoly(v.box, poly);
-    const inZ = fresh && frac >= 0.3;
-    const near = !inZ && fractionInPoly(grow(v.box, 0.35), poly) > 0;
-
-    if (!inZ && near && !v.moving && pedsOn.length && v.outcome == null) v.waitT += dt;
-
-    if (inZ && v.enterT == null) v.enterT = t;
-    // ignore a one-frame brush with the edge of the crossing
-    if (!inZ && v.enterT != null && v.outcome == null && t - v.enterT < 0.25) v.enterT = null;
-    if (v.enterT != null && v.outcome == null) {
-      const hadPriority = pedsOn.filter((p) => p.zoneEnterT != null && p.zoneEnterT <= v.enterT + 0.3);
-      if (v.moving && hadPriority.length && v.waitT < WAIT_TO_YIELD) {
-        decide(v, "violation", t, hadPriority.length);
-      } else if (t - v.enterT > DECIDE_WINDOW || !inZ) {
-        finalize(v, t);
-      }
-    }
-    v.inZone = inZ;
-  }
+  const pedsOn = markPeds(tracks, poly, t, counts);
+  stepVehicles(tracks, pedsOn, poly, diag, t, dt, motionIn,
+    (v, nPeds) => decide(v, "violation", t, nPeds), (v) => finalize(v, t));
   const show = pedsOn.length > 0;
   const banner = $("banner");
   if (t < alertUntil) { banner.hidden = false; banner.className = "banner alert"; banner.textContent = alertText; }
@@ -408,8 +346,8 @@ function applyRules(t, dt) {
 }
 
 function finalize(v, t) {
-  if (v.outcome != null || v.enterT == null || !v.id) return;
-  decide(v, v.waitT >= WAIT_TO_YIELD ? "yield" : "clear", t, 0);
+  const outcome = finalOutcome(v);
+  if (outcome) decide(v, outcome, t, 0);
 }
 function finalizeAll(t) { for (const v of tracks) if (v.kind === "veh") finalize(v, t); renderStats(); }
 
@@ -430,23 +368,6 @@ function decide(v, outcome, t, nPeds) {
   } else counts.clear++;
   renderStats();
 }
-
-function pointInPoly(x, y, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-function fractionInPoly(b, poly) {
-  let n = 0;
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
-    if (pointInPoly(b.x + ((i + 0.5) / 6) * b.w, b.y + ((j + 0.5) / 6) * b.h, poly)) n++;
-  }
-  return n / 36;
-}
-function grow(b, k) { return { x: b.x - b.w * k / 2, y: b.y - b.h * k / 2, w: b.w * (1 + k), h: b.h * (1 + k) }; }
 
 // ---------- background subtraction (running average) ----------
 function updateMotion() {

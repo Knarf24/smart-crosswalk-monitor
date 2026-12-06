@@ -54,6 +54,8 @@ Then open http://localhost:8000. Add `?cpu` to the URL to force CPU detection.
 
 ## Files
 - `index.html`, `styles.css`, `app.js`: the app.
+- `rules.mjs`: the yield rules and crosswalk geometry, kept free of the page so they can be tested.
+- `tests/rules.test.mjs`: tests for the rules with made-up tracks (`node --test tests/*.test.mjs`).
 - `vendor/mediapipe/`: MediaPipe Tasks Vision 0.10.21 (Apache-2.0).
 - `models/`: EfficientDet-Lite0 and Lite2 object detectors from MediaPipe (Apache-2.0).
 - `vendor/tesseract/`: Tesseract.js 7 with the English LSTM model (Apache-2.0).
