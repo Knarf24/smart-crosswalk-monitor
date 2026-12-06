@@ -1,0 +1,40 @@
+{
+  "schema_version": 1, "diagram_type": "architecture",
+  "meta": { "title": "Smart Crosswalk Monitor: how it works", "output": "smart-crosswalk-monitor.html", "quality_profile": "showcase", "locale": "en", "feedback_links": false,
+    "repository": { "url": "https://github.com/knarf24/smart-crosswalk-monitor", "provider": "github", "link_mode": "web", "revision": "1529f2408ffe0f34a56b4d3b1ecaeec0899f79b5" } },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "video", "type": "external", "label": "Traffic video", "sublabel": "upload, live camera or sample",
+      "sources": [ { "path": "app.js", "line": 82, "end_line": 97 }, { "path": "app.js", "line": 120, "end_line": 125, "label": "startCamera" }, { "path": "media" } ] },
+    { "id": "zone", "type": "frontend", "label": "Crosswalk zone", "sublabel": "drawn by clicking corners",
+      "sources": [ { "path": "app.js", "line": 656, "end_line": 686, "label": "beginDraw, endDraw" } ] },
+    { "id": "det", "type": "frontend", "label": "Object detector", "sublabel": "MediaPipe EfficientDet",
+      "explanation": "Finds people and vehicles in every frame. Bundled with two models (Lite0 fast, Lite2 accurate); switches to the CPU if the GPU is too slow.",
+      "sources": [ { "path": "app.js", "line": 4 }, { "path": "app.js", "line": 57, "end_line": 72, "label": "ensureDetector" }, { "path": "models" } ] },
+    { "id": "motion", "type": "frontend", "label": "Background subtraction", "sublabel": "moving vs parked",
+      "sources": [ { "path": "app.js", "line": 452, "end_line": 478, "label": "updateMotion, motionIn" } ] },
+    { "id": "track", "type": "frontend", "label": "Tracking + yield rules", "sublabel": "app.js",
+      "explanation": "Each person and vehicle gets one track. A moving vehicle that enters the crosswalk while a pedestrian is on it did not yield; one that waits first yielded; one that crosses an empty crosswalk passed clear.",
+      "sources": [ { "path": "app.js", "line": 224, "end_line": 253, "label": "processFrame" }, { "path": "app.js", "line": 305, "end_line": 310, "label": "updateTracks" }, { "path": "app.js", "line": 358, "end_line": 433, "label": "applyRules, decide" } ] },
+    { "id": "evidence", "type": "frontend", "label": "Evidence log", "sublabel": "snapshot + close-up per event",
+      "sources": [ { "path": "app.js", "line": 552, "end_line": 604, "label": "addEvidence" } ] },
+    { "id": "ocr", "type": "frontend", "label": "Plate reader", "sublabel": "Tesseract.js, bundled",
+      "sources": [ { "path": "app.js", "line": 605, "end_line": 634, "label": "readPlate" } ] },
+    { "id": "csv", "type": "external", "label": "CSV report", "sublabel": "download",
+      "sources": [ { "path": "app.js", "line": 643, "end_line": 655, "label": "downloadCsv" } ] },
+    { "id": "site", "type": "cloud", "label": "GitHub Pages", "sublabel": "repo served as is",
+      "sources": [ { "path": ".github/workflows/pages.yml", "line": 1, "end_line": 30 } ] }
+  ],
+  "boundaries": [ { "kind": "region", "label": "Runs in the browser; no video leaves the device", "wraps": ["zone", "det", "motion", "track", "evidence", "ocr"] } ],
+  "connections": [
+    { "id": "f", "from": "video", "to": "det", "label": "frames", "variant": "emphasis" },
+    { "id": "m", "from": "video", "to": "motion", "label": "frames" },
+    { "id": "d", "from": "det", "to": "track", "label": "people, vehicles", "variant": "emphasis" },
+    { "id": "mm", "from": "motion", "to": "track", "label": "is it moving?" },
+    { "id": "z", "from": "zone", "to": "track", "label": "crosswalk polygon" },
+    { "id": "e", "from": "track", "to": "evidence", "label": "did not yield / yielded", "variant": "emphasis" },
+    { "id": "p", "from": "evidence", "to": "ocr", "label": "Read plate" },
+    { "id": "r", "from": "evidence", "to": "csv", "label": "report" },
+    { "id": "serve", "from": "site", "to": "track", "label": "serves" }
+  ]
+}
