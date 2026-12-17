@@ -19,16 +19,9 @@ Pedestrians are hit at busy crossings, and nobody has data on how often drivers 
 - **Yield rate**, pedestrian and vehicle counts, and a **CSV report** download.
 - Works with uploaded videos, a **live camera**, and a built-in sample clip. "Overhead camera" mode handles drone footage, where the detector often mislabels cars seen from above.
 
-## Built from five GeeksforGeeks Python projects
-| GeeksforGeeks project | Used here as |
-|---|---|
-| [Pedestrian Detection](https://www.geeksforgeeks.org/python/pedestrian-detection-using-opencv-python/) | Finding people in each frame |
-| [Vehicle Detection in a Video frame](https://www.geeksforgeeks.org/python/opencv-python-program-vehicle-detection-video-frame/) | Finding cars, buses, trucks and motorbikes |
-| [Detect and Recognize Car License Plate](https://www.geeksforgeeks.org/python/detect-and-recognize-car-license-plate-from-a-video-in-real-time/) | "Read plate" OCR on the vehicle close-up |
-| [Background subtraction](https://www.geeksforgeeks.org/python/background-subtraction-opencv/) | Telling moving vehicles from parked ones |
-| [Extract Frames](https://www.geeksforgeeks.org/python/python-program-extract-frames-using-opencv/) | Saving evidence snapshots |
+## Tools used
 
-The originals are desktop Python with OpenCV. This version is rewritten in JavaScript so anyone can try it from a link.
+JavaScript, MediaPipe Object Detector with EfficientDet models, and Tesseract OCR for number plates.
 
 ## How it fits together
 
